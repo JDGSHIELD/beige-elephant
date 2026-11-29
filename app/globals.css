@@ -1,0 +1,28 @@
+@import "tailwindcss";
+
+@theme {
+  --color-paper: #f7f1e6;
+  --color-card: #fffdf8;
+  --color-ink: #2b2620;
+  --color-muted: #6b6257;
+  --color-line: #e2d8c6;
+  --color-accent: #8a5a2b;
+  --color-accent-dark: #6d4520;
+  --color-leaf: #3f6b4a;
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-serif: "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+}
+
+html {
+  font-size: 19px; /* bigger base size: many guests are older */
+}
+
+body {
+  background: var(--color-paper);
+  color: var(--color-ink);
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-accent);
+  outline-offset: 2px;
+}
