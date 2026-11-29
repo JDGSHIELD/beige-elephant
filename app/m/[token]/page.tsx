@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/convex/_generated/api";
 import { Button, Card, ErrorNote, Field, Loading, Title, inputClass, useAction } from "@/components/ui";
+import { useDictation } from "@/components/useDictation";
 
 type View = NonNullable<ReturnType<typeof useMemberView>>;
 
@@ -50,7 +51,8 @@ function Welcome({ view, token }: { view: View; token: string }) {
         <ul className="list-disc space-y-2 pl-6 text-lg text-muted">
           <li>Answer as much or as little as you like.</li>
           <li>
-            Typing is fine. Or tap the <strong>microphone</strong> on your phone&apos;s keyboard and just talk.
+            Typing is fine. Or tap <strong>Talk</strong> and just say your answer. Your browser will ask to use the
+            microphone the first time.
           </li>
           <li>At the end you&apos;ll see a short summary and can change anything before it&apos;s shared.</li>
           <li>Your full answers are never shown to anyone.</li>
@@ -70,11 +72,19 @@ function Interview({ view, token }: { view: View; token: string }) {
   const retry = useMutation(api.members.retryReply);
   const { busy, error, run } = useAction();
   const [text, setText] = useState("");
+  const mic = useDictation(text, setText);
   const bottom = useRef<HTMLDivElement>(null);
+  const locked = view.hostTyping || view.hostError;
 
   useEffect(() => {
     bottom.current?.scrollIntoView({ behavior: "smooth" });
   }, [view.messages.length, view.hostTyping]);
+
+  // Stop listening while the host is replying.
+  const { listening, stop } = mic;
+  useEffect(() => {
+    if (locked && listening) stop();
+  }, [locked, listening, stop]);
 
   const answered = view.messages.filter((m) => m.role === "guest").length;
 
@@ -113,6 +123,7 @@ function Interview({ view, token }: { view: View; token: string }) {
         className="fixed inset-x-0 bottom-0 border-t border-line bg-paper/95 px-5 py-4 backdrop-blur"
         onSubmit={(e) => {
           e.preventDefault();
+          mic.stop();
           const t = text;
           run(async () => {
             await send({ token, text: t });
@@ -121,20 +132,35 @@ function Interview({ view, token }: { view: View; token: string }) {
         }}
       >
         <div className="mx-auto max-w-xl space-y-3">
-          <ErrorNote error={error} />
+          <ErrorNote error={error ?? mic.error} />
           <textarea
-            className={`${inputClass} min-h-24`}
-            placeholder="Type or tap the mic on your keyboard…"
+            className={`${inputClass} min-h-24 ${mic.listening ? "border-red-500" : ""}`}
+            placeholder={
+              mic.listening ? "Listening… go ahead and talk." : mic.supported ? "Type, or tap Talk…" : "Type your answer…"
+            }
             value={text}
             onChange={(e) => setText(e.target.value)}
-            disabled={view.hostTyping || view.hostError}
+            disabled={locked}
+            readOnly={mic.listening}
             aria-label="Your answer"
           />
           <div className="flex items-center gap-3">
+            {mic.supported && (
+              <Button
+                type="button"
+                variant="primary"
+                aria-pressed={mic.listening}
+                disabled={locked}
+                onClick={mic.listening ? mic.stop : mic.start}
+                className={mic.listening ? "!bg-red-600 animate-pulse" : "!bg-leaf"}
+              >
+                {mic.listening ? "■ Stop" : "🎤 Talk"}
+              </Button>
+            )}
             <Button
               type="submit"
               className="flex-1"
-              disabled={busy || !text.trim() || view.hostTyping || view.hostError}
+              disabled={busy || !text.trim() || locked}
             >
               Send
             </Button>
