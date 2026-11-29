@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "@/convex/_generated/api";
 import { Button, Card, ErrorNote, Field, Loading, Title, inputClass, useAction } from "@/components/ui";
 import { useDictation } from "@/components/useDictation";
+import { speechUnlocked, unlockSpeech, useSpeaker } from "@/components/useSpeaker";
 
 type View = NonNullable<ReturnType<typeof useMemberView>>;
 
@@ -49,6 +50,7 @@ function Welcome({ view, token }: { view: View; token: string }) {
           really like.
         </p>
         <ul className="list-disc space-y-2 pl-6 text-lg text-muted">
+          <li>Each question is read out loud. You can turn that off.</li>
           <li>Answer as much or as little as you like.</li>
           <li>
             Typing is fine. Or tap <strong>Talk</strong> and just say your answer. Your browser will ask to use the
@@ -58,7 +60,11 @@ function Welcome({ view, token }: { view: View; token: string }) {
           <li>Your full answers are never shown to anyone.</li>
         </ul>
         <ErrorNote error={error} />
-        <Button className="w-full" disabled={busy} onClick={() => run(() => start({ token }))}>
+        <Button className="w-full" disabled={busy} onClick={() => {
+            unlockSpeech();
+            run(() => start({ token }));
+          }}
+        >
           Let&apos;s start
         </Button>
       </Card>
@@ -86,24 +92,58 @@ function Interview({ view, token }: { view: View; token: string }) {
     if (locked && listening) stop();
   }, [locked, listening, stop]);
 
+  // Read each new question aloud. Questions already on screen when the page
+  // loads aren't read (phones block speech until a tap); "Hear again" covers that.
+  const speaker = useSpeaker();
+  const lastHost = [...view.messages].reverse().find((m) => m.role === "host");
+  const spokenId = useRef<string | null>(null);
+  const { enabled: readAloud, speak } = speaker;
+  useEffect(() => {
+    if (!lastHost || spokenId.current === lastHost._id) return;
+    spokenId.current = lastHost._id;
+    if (readAloud && speechUnlocked()) speak(lastHost.text);
+  }, [lastHost, readAloud, speak]);
+
   const answered = view.messages.filter((m) => m.role === "guest").length;
 
   return (
     <div className="space-y-4 pb-48">
-      <p className="text-base text-muted">
-        {view.group.name} · question {Math.min(answered + 1, answered + view.answersLeft)} of about{" "}
-        {answered + view.answersLeft}
-      </p>
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-base text-muted">
+          {view.group.name} · question {Math.min(answered + 1, answered + view.answersLeft)} of about{" "}
+          {answered + view.answersLeft}
+        </p>
+        {speaker.supported && (
+          <button
+            type="button"
+            aria-pressed={speaker.enabled}
+            onClick={() => speaker.setEnabled(!speaker.enabled)}
+            className="min-h-12 shrink-0 rounded-full border border-line bg-card px-4 text-base font-medium"
+          >
+            {speaker.enabled ? "🔊 Voice on" : "🔇 Voice off"}
+          </button>
+        )}
+      </div>
       {view.messages.map((m) => (
-        <div
-          key={m._id}
-          className={
-            m.role === "host"
-              ? "mr-6 whitespace-pre-wrap rounded-2xl rounded-tl-sm border border-line bg-card px-5 py-4 text-xl leading-relaxed"
-              : "ml-10 whitespace-pre-wrap rounded-2xl rounded-tr-sm bg-accent px-5 py-4 text-lg text-white"
-          }
-        >
-          {m.text}
+        <div key={m._id} className={m.role === "host" ? "mr-6 space-y-2" : "ml-10"}>
+          <div
+            className={
+              m.role === "host"
+                ? "whitespace-pre-wrap rounded-2xl rounded-tl-sm border border-line bg-card px-5 py-4 text-xl leading-relaxed"
+                : "whitespace-pre-wrap rounded-2xl rounded-tr-sm bg-accent px-5 py-4 text-lg text-white"
+            }
+          >
+            {m.text}
+          </div>
+          {speaker.supported && m._id === lastHost?._id && !view.hostTyping && (
+            <button
+              type="button"
+              onClick={() => (speaker.speaking ? speaker.stop() : speaker.speak(m.text))}
+              className="min-h-12 px-2 text-lg font-medium text-accent underline underline-offset-4"
+            >
+              {speaker.speaking ? "■ Stop reading" : "🔊 Hear again"}
+            </button>
+          )}
         </div>
       ))}
       {view.hostTyping && (
@@ -124,6 +164,7 @@ function Interview({ view, token }: { view: View; token: string }) {
         onSubmit={(e) => {
           e.preventDefault();
           mic.stop();
+          unlockSpeech();
           const t = text;
           run(async () => {
             await send({ token, text: t });
@@ -151,7 +192,12 @@ function Interview({ view, token }: { view: View; token: string }) {
                 variant="primary"
                 aria-pressed={mic.listening}
                 disabled={locked}
-                onClick={mic.listening ? mic.stop : mic.start}
+                onClick={() => {
+                  if (mic.listening) return mic.stop();
+                  speaker.stop(); // don't let the mic hear the app talking
+                  unlockSpeech();
+                  mic.start();
+                }}
                 className={mic.listening ? "!bg-red-600 animate-pulse" : "!bg-leaf"}
               >
                 {mic.listening ? "■ Stop" : "🎤 Talk"}
