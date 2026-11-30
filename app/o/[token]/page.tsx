@@ -27,6 +27,7 @@ export default function OrganizerPage() {
   const [name, setName] = useState("");
   const [household, setHousehold] = useState("");
   const [copied, setCopied] = useState<string | null>(null);
+  const [shown, setShown] = useState<string | null>(null);
 
   if (data === undefined) return <Loading />;
   if (data === null) return <Loading label="This organizer link isn't valid." />;
@@ -45,9 +46,13 @@ export default function OrganizerPage() {
         /* user cancelled; fall through to copy */
       }
     }
-    await navigator.clipboard.writeText(`${text} ${url}`);
-    setCopied(m.token);
-    setTimeout(() => setCopied(null), 2500);
+    try {
+      await navigator.clipboard.writeText(`${text} ${url}`);
+      setCopied(m.token);
+      setTimeout(() => setCopied(null), 2500);
+    } catch {
+      setShown(m.token); // no share sheet or clipboard: show the link to copy by hand
+    }
   };
 
   return (
@@ -147,6 +152,23 @@ export default function OrganizerPage() {
                   </Button>
                 )}
               </div>
+              {shown === m.token ? (
+                <input
+                  readOnly
+                  aria-label={`Link for ${m.name}`}
+                  className={inputClass}
+                  value={`${window.location.origin}/m/${m.token}`}
+                  onFocus={(e) => e.currentTarget.select()}
+                />
+              ) : (
+                <button
+                  type="button"
+                  className="text-base text-muted underline"
+                  onClick={() => setShown(m.token)}
+                >
+                  Show link to copy
+                </button>
+              )}
             </li>
           ))}
         </ul>
