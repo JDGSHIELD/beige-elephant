@@ -47,6 +47,8 @@ export default defineSchema({
     memberId: v.id("members"),
     role: v.union(v.literal("host"), v.literal("guest")),
     text: v.string(),
+    // AI-voice recording of a host message (Convex file storage).
+    audioId: v.optional(v.id("_storage")),
   }).index("by_member", ["memberId"]),
 
   // Gift ideas for one giver -> recipient pair.

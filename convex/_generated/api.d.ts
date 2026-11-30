@@ -17,6 +17,7 @@ import type * as lib_match from "../lib/match.js";
 import type * as lib_prompts from "../lib/prompts.js";
 import type * as lib_tokens from "../lib/tokens.js";
 import type * as members from "../members.js";
+import type * as voice from "../voice.js";
 
   /**
    * A utility for referencing Convex functions in your app's API.
@@ -35,6 +36,7 @@ import type * as members from "../members.js";
 "lib/prompts": typeof lib_prompts,
 "lib/tokens": typeof lib_tokens,
 "members": typeof members,
+"voice": typeof voice,
   }>;
   export declare const api: FilterApi<typeof fullApi, FunctionReference<any, "public">>;
   export declare const internal: FilterApi<typeof fullApi, FunctionReference<any, "internal">>;
