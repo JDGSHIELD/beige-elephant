@@ -120,7 +120,10 @@ export const removeMember = mutation({
       .query("messages")
       .withIndex("by_member", (q) => q.eq("memberId", m._id))
       .collect();
-    for (const msg of msgs) await ctx.db.delete(msg._id);
+    for (const msg of msgs) {
+      if (msg.audioId) await ctx.storage.delete(msg.audioId);
+      await ctx.db.delete(msg._id);
+    }
     await ctx.db.delete(m._id);
   },
 });

@@ -1,96 +1,97 @@
 "use client";
 
+import { useAction as useConvexAction } from "convex/react";
+import { ConvexError } from "convex/values";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { api } from "@/convex/_generated/api";
 
-// Minimal Web Speech API types (not in TypeScript's DOM lib).
-type RecognitionResult = { isFinal: boolean; 0: { transcript: string } };
-type RecognitionEvent = { resultIndex: number; results: ArrayLike<RecognitionResult> };
-type Recognition = {
-  lang: string;
-  continuous: boolean;
-  interimResults: boolean;
-  onresult: ((e: RecognitionEvent) => void) | null;
-  onerror: ((e: { error: string }) => void) | null;
-  onend: (() => void) | null;
-  start(): void;
-  stop(): void;
-  abort(): void;
-};
-type RecognitionCtor = new () => Recognition;
+const MAX_SECONDS = 180;
 
-function getCtor(): RecognitionCtor | null {
-  if (typeof window === "undefined") return null;
-  const w = window as unknown as { SpeechRecognition?: RecognitionCtor; webkitSpeechRecognition?: RecognitionCtor };
-  return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
+function pickMimeType() {
+  if (typeof MediaRecorder === "undefined") return null;
+  for (const t of ["audio/webm;codecs=opus", "audio/mp4", "audio/webm", "audio/ogg;codecs=opus"]) {
+    if (MediaRecorder.isTypeSupported?.(t)) return t;
+  }
+  return "";
 }
 
-const ERRORS: Record<string, string> = {
-  "not-allowed":
-    "The microphone is blocked. Tap the lock or “aA” next to the web address, allow the microphone, then try again.",
-  "service-not-allowed":
-    "This browser won't allow voice typing here. Try the microphone on your keyboard instead.",
-  "audio-capture": "No microphone was found.",
-  network: "Voice typing needs an internet connection. Please try again.",
-};
-
 /**
- * Speech-to-text into a text box. Words spoken are appended after whatever
- * was already typed (`base`), updating live as the person talks.
+ * Record a spoken answer, transcribe it on the server, and add the words to the
+ * text box so the person can check them before sending. Works on iPhone and
+ * Android, where the browser's built-in speech recognition often doesn't.
  */
-export function useDictation(text: string, setText: (t: string) => void) {
+export function useDictation(token: string, text: string, setText: (t: string) => void) {
+  const transcribe = useConvexAction(api.voice.transcribe);
   const [supported, setSupported] = useState(false);
   const [listening, setListening] = useState(false);
+  const [working, setWorking] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const rec = useRef<Recognition | null>(null);
+  const recorder = useRef<MediaRecorder | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const textRef = useRef(text);
+  textRef.current = text;
 
-  // Detect after mount so server and client render the same markup.
-  useEffect(() => setSupported(getCtor() !== null), []);
-  useEffect(() => () => rec.current?.abort(), []);
+  useEffect(() => {
+    setSupported(typeof navigator !== "undefined" && !!navigator.mediaDevices?.getUserMedia && pickMimeType() !== null);
+  }, []);
+  useEffect(
+    () => () => {
+      if (recorder.current?.state === "recording") recorder.current.stop();
+    },
+    [],
+  );
 
   const stop = useCallback(() => {
-    rec.current?.stop();
+    if (timer.current) clearTimeout(timer.current);
+    if (recorder.current?.state === "recording") recorder.current.stop();
   }, []);
 
-  const start = useCallback(() => {
-    const Ctor = getCtor();
-    if (!Ctor || rec.current) return;
+  const start = useCallback(async () => {
+    if (recorder.current || working) return;
     setError(null);
-
-    const base = text.trim();
-    let finals = "";
-    const r = new Ctor();
-    r.lang = navigator.language || "en-US";
-    r.continuous = true;
-    r.interimResults = true;
-
-    r.onresult = (e) => {
-      let interim = "";
-      for (let i = e.resultIndex; i < e.results.length; i++) {
-        const res = e.results[i];
-        if (res.isFinal) finals += res[0].transcript;
-        else interim += res[0].transcript;
-      }
-      const spoken = (finals + interim).trim();
-      setText(base && spoken ? `${base} ${spoken}` : base || spoken);
-    };
-    r.onerror = (e) => {
-      if (e.error === "no-speech" || e.error === "aborted") return;
-      setError(ERRORS[e.error] ?? "Voice typing stopped. Please try again.");
-    };
-    r.onend = () => {
-      rec.current = null;
-      setListening(false);
-    };
-
-    rec.current = r;
+    let stream: MediaStream;
     try {
-      r.start(); // first call triggers the browser's microphone permission prompt
-      setListening(true);
+      // First call shows the browser's microphone permission prompt.
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch {
-      rec.current = null;
-      setError("Couldn't start voice typing. Please try again.");
+      setError(
+        "The microphone is blocked. Tap the “aA” or lock icon next to the web address, allow the microphone, then try again.",
+      );
+      return;
     }
-  }, [text, setText]);
 
-  return { supported, listening, error, start, stop };
+    const mimeType = pickMimeType() || undefined;
+    const rec = new MediaRecorder(stream, { mimeType, audioBitsPerSecond: 32000 });
+    const chunks: Blob[] = [];
+    rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+    rec.onstop = async () => {
+      stream.getTracks().forEach((t) => t.stop());
+      recorder.current = null;
+      setListening(false);
+      const type = rec.mimeType || mimeType || "audio/webm";
+      const blob = new Blob(chunks, { type });
+      if (blob.size < 1000) return;
+      setWorking(true);
+      try {
+        const words = await transcribe({ token, audio: await blob.arrayBuffer(), mimeType: type });
+        if (words) {
+          const base = textRef.current.trim();
+          setText(base ? `${base} ${words}` : words);
+        } else {
+          setError("I didn't catch that. Please try again.");
+        }
+      } catch (e) {
+        setError(e instanceof ConvexError ? String(e.data) : "Couldn't turn that into text. Please try again.");
+      } finally {
+        setWorking(false);
+      }
+    };
+
+    recorder.current = rec;
+    rec.start();
+    setListening(true);
+    timer.current = setTimeout(() => stop(), MAX_SECONDS * 1000);
+  }, [token, transcribe, setText, stop, working]);
+
+  return { supported, listening, working, error, start, stop };
 }

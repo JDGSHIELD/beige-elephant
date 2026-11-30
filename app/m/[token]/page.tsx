@@ -53,7 +53,7 @@ function Welcome({ view, token }: { view: View; token: string }) {
           <li>Each question is read out loud. You can turn that off.</li>
           <li>Answer as much or as little as you like.</li>
           <li>
-            Typing is fine. Or tap <strong>Talk</strong> and just say your answer. Your browser will ask to use the
+            Typing is fine. Or tap <strong>Talk</strong>, say your answer, then tap <strong>Stop</strong>. Your browser will ask to use the
             microphone the first time.
           </li>
           <li>At the end you&apos;ll see a short summary and can change anything before it&apos;s shared.</li>
@@ -78,7 +78,7 @@ function Interview({ view, token }: { view: View; token: string }) {
   const retry = useMutation(api.members.retryReply);
   const { busy, error, run } = useAction();
   const [text, setText] = useState("");
-  const mic = useDictation(text, setText);
+  const mic = useDictation(token, text, setText);
   const bottom = useRef<HTMLDivElement>(null);
   const locked = view.hostTyping || view.hostError;
 
@@ -96,13 +96,31 @@ function Interview({ view, token }: { view: View; token: string }) {
   // loads aren't read (phones block speech until a tap); "Hear again" covers that.
   const speaker = useSpeaker();
   const lastHost = [...view.messages].reverse().find((m) => m.role === "host");
+  // With the AI voice, wait for the recording (usually ~1–2s); if it doesn't
+  // arrive, fall back to the browser's voice so nobody is left waiting.
   const spokenId = useRef<string | null>(null);
   const { enabled: readAloud, speak } = speaker;
+  const lastHostId = lastHost?._id;
+  const lastHostText = lastHost?.text;
+  const lastHostAudio = lastHost?.audioUrl ?? null;
   useEffect(() => {
-    if (!lastHost || spokenId.current === lastHost._id) return;
-    spokenId.current = lastHost._id;
-    if (readAloud && speechUnlocked()) speak(lastHost.text);
-  }, [lastHost, readAloud, speak]);
+    if (!lastHostId || !lastHostText || spokenId.current === lastHostId) return;
+    if (!readAloud || !speechUnlocked()) {
+      spokenId.current = lastHostId;
+      return;
+    }
+    if (lastHostAudio || !view.aiVoice) {
+      spokenId.current = lastHostId;
+      speak(lastHostText, lastHostAudio);
+      return;
+    }
+    const fallback = setTimeout(() => {
+      if (spokenId.current === lastHostId) return;
+      spokenId.current = lastHostId;
+      speak(lastHostText, null);
+    }, 8000);
+    return () => clearTimeout(fallback);
+  }, [lastHostId, lastHostText, lastHostAudio, readAloud, speak, view.aiVoice]);
 
   const answered = view.messages.filter((m) => m.role === "guest").length;
 
@@ -138,7 +156,11 @@ function Interview({ view, token }: { view: View; token: string }) {
           {speaker.supported && m._id === lastHost?._id && !view.hostTyping && (
             <button
               type="button"
-              onClick={() => (speaker.speaking ? speaker.stop() : speaker.speak(m.text))}
+              onClick={() => {
+                unlockSpeech();
+                if (speaker.speaking) speaker.stop();
+                else speaker.speak(m.text, m.audioUrl);
+              }}
               className="min-h-12 px-2 text-lg font-medium text-accent underline underline-offset-4"
             >
               {speaker.speaking ? "■ Stop reading" : "🔊 Hear again"}
@@ -177,12 +199,18 @@ function Interview({ view, token }: { view: View; token: string }) {
           <textarea
             className={`${inputClass} min-h-24 ${mic.listening ? "border-red-500" : ""}`}
             placeholder={
-              mic.listening ? "Listening… go ahead and talk." : mic.supported ? "Type, or tap Talk…" : "Type your answer…"
+              mic.listening
+                ? "Listening… tap Stop when you're done."
+                : mic.working
+                  ? "Writing down what you said…"
+                  : mic.supported
+                    ? "Type, or tap Talk…"
+                    : "Type your answer…"
             }
             value={text}
             onChange={(e) => setText(e.target.value)}
             disabled={locked}
-            readOnly={mic.listening}
+            readOnly={mic.listening || mic.working}
             aria-label="Your answer"
           />
           <div className="flex items-center gap-3">
@@ -191,7 +219,7 @@ function Interview({ view, token }: { view: View; token: string }) {
                 type="button"
                 variant="primary"
                 aria-pressed={mic.listening}
-                disabled={locked}
+                disabled={locked || mic.working}
                 onClick={() => {
                   if (mic.listening) return mic.stop();
                   speaker.stop(); // don't let the mic hear the app talking
@@ -200,13 +228,13 @@ function Interview({ view, token }: { view: View; token: string }) {
                 }}
                 className={mic.listening ? "!bg-red-600 animate-pulse" : "!bg-leaf"}
               >
-                {mic.listening ? "■ Stop" : "🎤 Talk"}
+                {mic.listening ? "■ Stop" : mic.working ? "…" : "🎤 Talk"}
               </Button>
             )}
             <Button
               type="submit"
               className="flex-1"
-              disabled={busy || !text.trim() || locked}
+              disabled={busy || !text.trim() || locked || mic.listening || mic.working}
             >
               Send
             </Button>

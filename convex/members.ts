@@ -66,7 +66,16 @@ export const view = query({
         exchangeDate: group.exchangeDate,
         status: group.status,
       },
-      messages: messages.map((m) => ({ _id: m._id, role: m.role, text: m.text })),
+      messages: await Promise.all(
+        messages.map(async (m) => ({
+          _id: m._id,
+          role: m.role,
+          text: m.text,
+          audioUrl: m.audioId ? await ctx.storage.getUrl(m.audioId) : null,
+        })),
+      ),
+      // True when the server has an AI voice configured; otherwise the page uses the browser's voice.
+      aiVoice: !!process.env.ELEVENLABS_API_KEY,
       answersLeft: Math.max(0, MAX_GUEST_ANSWERS - messages.filter((m) => m.role === "guest").length),
       giving,
     };
@@ -79,11 +88,12 @@ export const startInterview = mutation({
     const member = await memberByToken(ctx, token);
     if (member.status !== "invited") return;
     const group = (await ctx.db.get(member.groupId))!;
-    await ctx.db.insert("messages", {
+    const openingId = await ctx.db.insert("messages", {
       memberId: member._id,
       role: "host",
       text: openingLine(member.name, group.name),
     });
+    await ctx.scheduler.runAfter(0, internal.voice.prepare, { messageId: openingId });
     await ctx.db.patch(member._id, { status: "interviewing" });
   },
 });
@@ -141,7 +151,10 @@ export const startOver = mutation({
       .query("messages")
       .withIndex("by_member", (q) => q.eq("memberId", member._id))
       .collect();
-    for (const m of msgs) await ctx.db.delete(m._id);
+    for (const m of msgs) {
+      if (m.audioId) await ctx.storage.delete(m.audioId);
+      await ctx.db.delete(m._id);
+    }
     await ctx.db.patch(member._id, {
       status: "invited",
       synopsis: undefined,
@@ -217,7 +230,8 @@ export const saveHostReply = internalMutation({
   handler: async (ctx, { memberId, text, done }) => {
     const member = await ctx.db.get(memberId);
     if (!member || member.status !== "interviewing") return;
-    await ctx.db.insert("messages", { memberId, role: "host", text });
+    const messageId = await ctx.db.insert("messages", { memberId, role: "host", text });
+    await ctx.scheduler.runAfter(0, internal.voice.prepare, { messageId });
     await ctx.db.patch(memberId, { hostTyping: false, hostError: false, ...(done ? { status: "summarizing" } : {}) });
     if (done) await ctx.scheduler.runAfter(0, internal.interview.summarize, { memberId });
   },
@@ -247,5 +261,33 @@ export const summarizeFailed = internalMutation({
   handler: async (ctx, { memberId }) => {
     // Fall back to an empty summary the guest can write themselves.
     await ctx.db.patch(memberId, { status: "review", synopsis: "", giftHints: "" });
+  },
+});
+
+export const forVoice = internalQuery({
+  args: { token: v.string() },
+  handler: async (ctx, { token }) => {
+    const member = await ctx.db
+      .query("members")
+      .withIndex("by_token", (q) => q.eq("token", token))
+      .unique();
+    return member ? { status: member.status } : null;
+  },
+});
+
+export const hostMessage = internalQuery({
+  args: { messageId: v.id("messages") },
+  handler: async (ctx, { messageId }) => {
+    const m = await ctx.db.get(messageId);
+    return m && m.role === "host" && !m.audioId ? { text: m.text } : null;
+  },
+});
+
+export const attachAudio = internalMutation({
+  args: { messageId: v.id("messages"), audioId: v.id("_storage") },
+  handler: async (ctx, { messageId, audioId }) => {
+    const m = await ctx.db.get(messageId);
+    if (!m) return void (await ctx.storage.delete(audioId));
+    await ctx.db.patch(messageId, { audioId });
   },
 });
