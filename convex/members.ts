@@ -65,6 +65,7 @@ export const view = query({
         budgetMax: group.budgetMax,
         exchangeDate: group.exchangeDate,
         status: group.status,
+        demo: group.demo ?? false,
       },
       messages: await Promise.all(
         messages.map(async (m) => ({

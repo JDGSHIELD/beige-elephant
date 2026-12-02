@@ -9,7 +9,8 @@
    */
   
   import type { ApiFromModules, FilterApi, FunctionReference } from "convex/server";
-  import type * as dev from "../dev.js";
+  import type * as demo from "../demo.js";
+import type * as dev from "../dev.js";
 import type * as gifts from "../gifts.js";
 import type * as groups from "../groups.js";
 import type * as interview from "../interview.js";
@@ -31,7 +32,8 @@ import type * as voice from "../voice.js";
    * ```
    */
   declare const fullApi: ApiFromModules<{
-    "dev": typeof dev,
+    "demo": typeof demo,
+"dev": typeof dev,
 "gifts": typeof gifts,
 "groups": typeof groups,
 "interview": typeof interview,

@@ -8,6 +8,8 @@ import { Button, Card, ErrorNote, Field, Title, inputClass, useAction } from "@/
 
 export default function Home() {
   const create = useMutation(api.groups.create);
+  const startDemo = useMutation(api.demo.start);
+  const demo = useAction();
   const router = useRouter();
   const { busy, error, run } = useAction();
   const [name, setName] = useState("");
@@ -38,6 +40,22 @@ export default function Home() {
           in secret, and each giver gets a summary of their person plus gift ideas in your price range.
         </p>
       </header>
+
+      <Card className="space-y-3 border-accent/40 bg-amber-50">
+        <h2 className="font-serif text-2xl">See how it works</h2>
+        <p className="text-lg text-muted">
+          A practice group with three sample people already done. You do the chat (or skip it), draw names, then see
+          each person&apos;s gift page and email.
+        </p>
+        <ErrorNote error={demo.error} />
+        <Button
+          className="w-full"
+          disabled={demo.busy}
+          onClick={() => demo.run(async () => router.push(`/o/${await startDemo({})}`))}
+        >
+          {demo.busy ? "Setting up…" : "Try a demo"}
+        </Button>
+      </Card>
 
       <Card>
         <form onSubmit={submit} className="space-y-5">
