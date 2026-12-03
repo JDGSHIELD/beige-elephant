@@ -46,11 +46,11 @@ const submitTool: Anthropic.Tool = {
         items: {
           type: "object",
           properties: {
-            name: { type: "string", description: "Exact product: brand + model" },
+            name: { type: "string", description: "Exact product: maker + product name" },
             priceUsd: { type: "number", description: "Typical current price in USD" },
-            why: { type: "string", description: "One sentence tied to the brief" },
+            why: { type: "string", description: "One sentence tied to the brief, plus what makes the maker interesting" },
             url: { type: "string", description: "Product page URL you found" },
-            store: { type: "string", description: "Retailer or maker name" },
+            store: { type: "string", description: "Maker or independent shop name" },
           },
           required: ["name", "priceUsd", "why"],
         },
