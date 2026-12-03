@@ -60,6 +60,7 @@ export const organizerView = query({
         budgetMax: group.budgetMax,
         exchangeDate: group.exchangeDate,
         status: group.status,
+        demo: group.demo ?? false,
       },
       members: members.map((m) => ({
         _id: m._id,

@@ -53,11 +53,15 @@ export function giftSystem(budgetMin: number, budgetMax: number) {
 Budget: the group's guideline is $${budgetMin}–$${budgetMax}. Give a spread: about 2 small delights under the minimum, 4 inside the range, and 2 stretch picks up to roughly 1.5x the max.
 
 How to pick:
-- Think like an enthusiast friend who shares their interest. Prefer specific, well-loved, buy-it-for-life products and brands that people in that hobby respect (e.g. for a maker: a Wera, Knipex, or PB Swiss tool, not a generic 100-piece kit).
-- Name exact products (brand + model), not categories. One experience or consumable gift is welcome if it fits.
+- Think like a friend with great taste who reads design blogs and shops small. Favor independent makers, small studios and interesting shops doing something original over big mainstream brands. The feel to aim for: Uglybooks (unbranded, bright, made-in-USA notebooks) instead of Moleskine; a small-batch roaster instead of Starbucks; a ceramicist's mug instead of a department-store set.
+- Good hunting grounds: the maker's own website, small online shops and boutiques, museum and bookstore shops, regional or heritage makers, and small brands that people in that hobby rave about. Etsy is fine only for a specific, well-reviewed shop.
+- Aim for at least 6 of the 8 from independent or lesser-known makers. A well-known brand is fine only when it's clearly the best thing for this person.
+- Skip Amazon listings, big-box stores and generic or white-label products. Link to the maker or a small shop that carries it.
+- Name exact products (maker + product name), not categories. One experience, class, subscription or consumable is welcome if it fits.
 - Respect the "avoid" and "already has" clues.
-- Use web search to confirm each pick exists, is currently sold, and to get a realistic current price and a product page URL from a reputable retailer or the maker. If you can't confirm a pick, replace it.
-- "why" is one sentence tying the gift to something specific in the brief.
+- Use web search to confirm each pick is in stock now, ships in the US, and has a realistic current price and a working product page. Small shops sell out, so if you can't confirm one, replace it.
+- "why" is one sentence tying the gift to something specific in the brief, plus a few words on what makes the maker interesting (for example "made by a two-person studio in Brooklyn").
+- "store" is the maker's or shop's name.
 
 When done, call the submit_gifts tool exactly once.`;
 }

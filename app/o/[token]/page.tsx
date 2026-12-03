@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery } from "convex/react";
 import { useParams } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Button, Card, ErrorNote, Field, Loading, Title, inputClass, useAction } from "@/components/ui";
@@ -28,6 +28,16 @@ export default function OrganizerPage() {
   const [household, setHousehold] = useState("");
   const [copied, setCopied] = useState<string | null>(null);
   const [shown, setShown] = useState<string | null>(null);
+
+  const isDemo = data?.group.demo ?? false;
+  useEffect(() => {
+    if (!isDemo) return;
+    try {
+      localStorage.setItem("demoOrganizer", token);
+    } catch {
+      /* storage unavailable */
+    }
+  }, [isDemo, token]);
 
   if (data === undefined) return <Loading />;
   if (data === null) return <Loading label="This organizer link isn't valid." />;
@@ -66,12 +76,31 @@ export default function OrganizerPage() {
         </p>
       </header>
 
+      {group.demo ? (
+        <Card className="space-y-2 border-accent/40 bg-amber-50">
+          <h2 className="font-serif text-2xl">Demo mode</h2>
+          <ol className="list-decimal space-y-1 pl-6 text-lg">
+            <li>
+              Tap <strong>Open page</strong> next to your name. Do the chat, or skip it with a sample profile.
+            </li>
+            <li>
+              Come back here and tap <strong>Draw names</strong>.
+            </li>
+            <li>
+              Open anyone&apos;s page to see who they drew and their gift ideas (about a minute), then{" "}
+              <strong>View email</strong>.
+            </li>
+          </ol>
+          <p className="text-base text-muted">In a real group you&apos;d never open other people&apos;s pages.</p>
+        </Card>
+      ) : (
       <Card className="border-accent/40 bg-amber-50">
         <p className="text-lg">
           <strong>Bookmark this page.</strong> It&apos;s your organizer link. It shows who&apos;s finished — not anyone&apos;s
           answers. Each person&apos;s link is private to them, so don&apos;t open other people&apos;s.
         </p>
       </Card>
+      )}
 
       {!drawn && (
         <Card>
@@ -136,6 +165,24 @@ export default function OrganizerPage() {
                   {STATUS[m.status].label}
                 </span>
               </div>
+              {group.demo && (
+                <div className="flex flex-wrap gap-3">
+                  <a
+                    href={`/m/${m.token}`}
+                    className="flex min-h-14 flex-1 items-center justify-center rounded-xl bg-accent px-6 text-lg font-semibold text-white"
+                  >
+                    Open page
+                  </a>
+                  {drawn && (
+                    <a
+                      href={`/m/${m.token}/email`}
+                      className="flex min-h-14 flex-1 items-center justify-center rounded-xl border-2 border-accent px-6 text-lg font-semibold text-accent"
+                    >
+                      View email
+                    </a>
+                  )}
+                </div>
+              )}
               <div className="flex flex-wrap gap-3">
                 <Button onClick={() => share(m)} className="flex-1">
                   {copied === m.token ? "Copied!" : "Send link"}

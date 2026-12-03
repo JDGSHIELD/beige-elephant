@@ -17,6 +17,8 @@ export default defineSchema({
     exchangeDate: v.optional(v.string()),
     organizerToken: v.string(),
     status: v.union(v.literal("collecting"), v.literal("drawn")),
+    // One-tap demo group: sample people, skip-interview button, email preview.
+    demo: v.optional(v.boolean()),
   }).index("by_organizerToken", ["organizerToken"]),
 
   members: defineTable({
