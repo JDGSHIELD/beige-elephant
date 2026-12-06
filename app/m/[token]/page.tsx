@@ -39,6 +39,7 @@ export default function MemberPage() {
 
 function Welcome({ view, token }: { view: View; token: string }) {
   const start = useMutation(api.members.startInterview);
+  const skip = useMutation(api.demo.useSampleProfile);
   const { busy, error, run } = useAction();
   return (
     <div className="space-y-6">
@@ -67,6 +68,11 @@ function Welcome({ view, token }: { view: View; token: string }) {
         >
           Let&apos;s start
         </Button>
+        {view.group.demo && (
+          <Button variant="plain" className="w-full" disabled={busy} onClick={() => run(() => skip({ token }))}>
+            Demo: skip the chat and use a sample profile
+          </Button>
+        )}
       </Card>
     </div>
   );
@@ -320,6 +326,7 @@ function Done({ view, token }: { view: View; token: string }) {
           see who you&apos;re shopping for, with gift ideas between ${view.group.budgetMin} and ${view.group.budgetMax}.
         </p>
         <p className="text-base text-muted">Tip: bookmark this page or keep the message with your link.</p>
+        {view.group.demo && <BackToOrganizer label="Demo: back to the organizer page to draw names" />}
         <Button variant="plain" onClick={() => reopen({ token })}>
           Edit my summary
         </Button>
@@ -378,6 +385,32 @@ function Giving({ view, token }: { view: View; token: string }) {
         )}
         <p className="text-base text-muted">Prices are estimates. Double-check before buying.</p>
       </Card>
+      {g.gifts?.status === "ready" && (
+        <p className="text-center">
+          <a href={`/m/${token}/email`} className="text-lg text-accent underline underline-offset-4">
+            See this as the email {view.name} would get
+          </a>
+        </p>
+      )}
+      {view.group.demo && <BackToOrganizer label="Demo: back to the organizer page" />}
     </div>
+  );
+}
+
+// Demo only: the organizer page remembers its link on this device so we can jump back.
+function BackToOrganizer({ label }: { label: string }) {
+  const [org, setOrg] = useState<string | null>(null);
+  useEffect(() => {
+    try {
+      setOrg(localStorage.getItem("demoOrganizer"));
+    } catch {
+      /* storage unavailable */
+    }
+  }, []);
+  if (!org) return null;
+  return (
+    <a href={`/o/${org}`} className="block text-center text-lg text-accent underline underline-offset-4">
+      {label}
+    </a>
   );
 }
