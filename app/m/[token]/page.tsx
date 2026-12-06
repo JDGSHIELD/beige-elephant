@@ -7,6 +7,7 @@ import { api } from "@/convex/_generated/api";
 import { Button, Card, ErrorNote, Field, Loading, Title, inputClass, useAction } from "@/components/ui";
 import { useDictation } from "@/components/useDictation";
 import { speechUnlocked, unlockSpeech, useSpeaker } from "@/components/useSpeaker";
+import { useWakeLock } from "@/components/useWakeLock";
 
 type View = NonNullable<ReturnType<typeof useMemberView>>;
 
@@ -122,6 +123,9 @@ function Interview({ view, token }: { view: View; token: string }) {
     return () => clearTimeout(fallback);
   }, [lastHostId, lastHostText, lastHostAudio, readAloud, speak, view.aiVoice]);
 
+  // Keep the screen on for the whole chat, so it doesn't go dark mid-answer.
+  useWakeLock(true, mic.listening);
+
   const answered = view.messages.filter((m) => m.role === "guest").length;
 
   return (
@@ -169,7 +173,9 @@ function Interview({ view, token }: { view: View; token: string }) {
         </div>
       ))}
       {view.hostTyping && (
-        <div className="mr-6 rounded-2xl border border-line bg-card px-5 py-4 text-xl text-muted">…</div>
+        <div className="mr-6 flex items-center gap-2 rounded-2xl border border-line bg-card px-5 py-5" aria-label="Holly is typing">
+          <Dots />
+        </div>
       )}
       {view.hostError && (
         <Card className="space-y-3">
@@ -196,6 +202,14 @@ function Interview({ view, token }: { view: View; token: string }) {
       >
         <div className="mx-auto max-w-xl space-y-3">
           <ErrorNote error={error ?? mic.error} />
+          <StatusStrip
+            listening={mic.listening}
+            transcribing={mic.working}
+            thinking={view.hostTyping}
+            speaking={speaker.speaking}
+            level={mic.level}
+            seconds={mic.seconds}
+          />
           <textarea
             className={`${inputClass} min-h-24 ${mic.listening ? "border-red-500" : ""}`}
             placeholder={
@@ -253,6 +267,96 @@ function Interview({ view, token }: { view: View; token: string }) {
           </div>
         </div>
       </form>
+    </div>
+  );
+}
+
+function Dots() {
+  return (
+    <span className="inline-flex items-center gap-1.5" aria-hidden>
+      {[0, 1, 2].map((i) => (
+        <span key={i} className="be-dot h-2.5 w-2.5 rounded-full bg-muted" style={{ animationDelay: `${i * 0.18}s` }} />
+      ))}
+    </span>
+  );
+}
+
+function clock(s: number) {
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
+/** One clear line saying what's happening right now: listening, writing it down, thinking, or talking. */
+function StatusStrip({
+  listening,
+  transcribing,
+  thinking,
+  speaking,
+  level,
+  seconds,
+}: {
+  listening: boolean;
+  transcribing: boolean;
+  thinking: boolean;
+  speaking: boolean;
+  level: number;
+  seconds: number;
+}) {
+  let body: React.ReactNode = null;
+  let tone = "border-line bg-card text-ink";
+  if (listening) {
+    tone = "border-red-300 bg-red-50 text-red-800";
+    body = (
+      <>
+        <span className="relative flex h-4 w-4 shrink-0">
+          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-500 opacity-60" />
+          <span className="relative inline-flex h-4 w-4 rounded-full bg-red-600" />
+        </span>
+        <span className="font-semibold">Listening</span>
+        <span className="tabular-nums">{clock(seconds)}</span>
+        <span className="flex h-7 flex-1 items-center justify-end gap-1" aria-hidden>
+          {[0.55, 0.85, 1, 0.75, 0.5, 0.9, 0.65].map((w, i) => (
+            <span
+              key={i}
+              className="w-1.5 rounded-full bg-red-500 transition-[height] duration-75"
+              style={{ height: `${Math.max(12, Math.min(100, level * w * 100 + (level > 0.03 ? 10 : 0)))}%` }}
+            />
+          ))}
+        </span>
+      </>
+    );
+  } else if (transcribing) {
+    tone = "border-amber-300 bg-amber-50 text-amber-900";
+    body = (
+      <>
+        <span className="h-5 w-5 shrink-0 animate-spin rounded-full border-[3px] border-amber-300 border-t-amber-700" />
+        <span className="font-semibold">Writing down what you said…</span>
+      </>
+    );
+  } else if (thinking) {
+    body = (
+      <>
+        <Dots />
+        <span className="font-semibold text-muted">Holly is thinking…</span>
+      </>
+    );
+  } else if (speaking) {
+    tone = "border-leaf/40 bg-leaf/10 text-leaf";
+    body = (
+      <>
+        <span className="flex h-6 items-center gap-1" aria-hidden>
+          {[0, 1, 2, 3].map((i) => (
+            <span key={i} className="be-bar w-1.5 rounded-full bg-leaf" style={{ animationDelay: `${i * 0.15}s` }} />
+          ))}
+        </span>
+        <span className="font-semibold">Holly is talking</span>
+        <span className="text-base opacity-80">· tap Talk to answer any time</span>
+      </>
+    );
+  }
+  if (!body) return null;
+  return (
+    <div role="status" aria-live="polite" className={`flex min-h-12 items-center gap-3 rounded-xl border px-4 py-2 text-lg ${tone}`}>
+      {body}
     </div>
   );
 }
