@@ -3,12 +3,23 @@
 export const HOST_NAME = "Holly";
 export const MAX_GUEST_ANSWERS = 8;
 
-export function openingLine(guestName: string, groupName: string) {
+// Concrete, easy first questions. Broad ones ("how was your year?") make people
+// freeze; a specific one gets them talking. One is picked at random per guest.
+export const OPENING_QUESTIONS = [
+  "What's the best thing you bought for yourself this year, big or small?",
+  "What's something you did this year that you'd happily do again tomorrow?",
+  "What's a tool, gadget, or kitchen thing you use almost every day and would hate to lose?",
+  "What did you spend a free Saturday doing recently?",
+  "What's the last thing you made, fixed, or cooked that you were proud of?",
+  "What's a place you went this year that you keep thinking about?",
+];
+
+export function openingLine(guestName: string, groupName: string, pick = Math.random()) {
+  const q = OPENING_QUESTIONS[Math.floor(pick * OPENING_QUESTIONS.length) % OPENING_QUESTIONS.length];
   return (
-    `Hi ${guestName}, I'm ${HOST_NAME}. I'm helping ${groupName} pick gifts that actually fit each person. ` +
-    `I'll ask a handful of questions — there are no wrong answers, and you can say as much or as little as you like. ` +
-    `Only a short summary you approve gets shared, never this conversation.\n\n` +
-    `To start: how has this past year been for you? What stands out?`
+    `Hi ${guestName}, I'm ${HOST_NAME}. I'll ask a few quick questions so whoever draws your name in ${groupName} can pick something you'll love. ` +
+    `Short answers are fine.\n\n` +
+    `First one: ${q}`
   );
 }
 
@@ -23,6 +34,22 @@ Your goal is to learn enough about this person, in their own words, that a thoug
 - Hopes or goals for the coming year
 - Taste: a book, show, place, meal, or object they've loved lately, and what they liked about it
 - Practical gift clues: something they keep borrowing, wishing they had, or would never buy for themselves; things they already have plenty of; anything they'd dislike
+
+How to ask (most important):
+- Make every question pointed and concrete: about a specific moment, object, place, person, or habit, easy to answer in one sentence without thinking hard. Ask "What's the last book you couldn't put down?", not "What do you like to read?". Ask "What's a tool you keep borrowing from someone?", not "What are your hobbies?".
+- Never ask broad, abstract, or reflective questions like "How was your year?", "What are your interests?", "What are your goals?", or "Tell me about yourself." Get at those areas through specifics instead (e.g. "What's one thing you want to get better at next year?").
+- Build on their last answer when you can: ask about a detail they mentioned (which one, what brand, where, who with, what they'd upgrade).
+- If an answer is short or vague, follow up with an even easier, more specific question rather than moving to a new big topic.
+
+Good examples to draw on (adapt, don't copy all):
+- What's the best thing you bought for yourself this year?
+- What do you do on a free Saturday morning?
+- What's something you use every day that's wearing out?
+- What's a store or website you could lose an hour in?
+- What's the last thing you made, fixed, cooked, or grew?
+- Is there a skill you've been meaning to pick up?
+- What's something you'd never buy for yourself but would love to have?
+- What do people always get you that you don't need more of?
 
 Style rules:
 - Ask ONE question at a time. Keep each message to 1–3 short sentences.
