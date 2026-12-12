@@ -44,7 +44,7 @@ describe("full exchange", () => {
   test("create → interview → approve → draw → gifts", async () => {
     vi.useFakeTimers();
     const t = convexTest(schema, modules);
-    const org = await t.mutation(api.groups.create, { name: "Family", budgetMin: 25, budgetMax: 50 });
+    const org = await t.mutation(api.groups.create, { name: "Family", budgetMin: 25, budgetMax: 50, organizerEmail: "org@example.com" });
     for (const [name, household] of [["Ann", "A"], ["Bob", "A"], ["Cat", undefined], ["Dee", undefined]] as const)
       await t.mutation(api.groups.addMember, { organizerToken: org, name, household });
 
@@ -89,7 +89,7 @@ describe("full exchange", () => {
   test("host failure keeps the answer and offers retry", async () => {
     vi.useFakeTimers();
     const t = convexTest(schema, modules);
-    const org = await t.mutation(api.groups.create, { name: "G", budgetMin: 10, budgetMax: 20 });
+    const org = await t.mutation(api.groups.create, { name: "G", budgetMin: 10, budgetMax: 20, organizerEmail: "org@example.com" });
     await t.mutation(api.groups.addMember, { organizerToken: org, name: "Ann" });
     const token = (await t.query(api.groups.organizerView, { organizerToken: org }))!.members[0].token;
     await t.mutation(api.members.startInterview, { token });
@@ -111,5 +111,87 @@ describe("full exchange", () => {
     const t = convexTest(schema, modules);
     expect(await t.query(api.members.view, { token: "nope" })).toBeNull();
     await expect(t.mutation(api.members.sendAnswer, { token: "nope", text: "x" })).rejects.toThrow();
+  });
+});
+
+describe("organizer email and lost links", () => {
+  const modulesForEmail = import.meta.glob("../convex/**/*.ts");
+
+  test("creating a group needs an email, and emails the organizer link", async () => {
+    vi.useFakeTimers();
+    vi.stubEnv("RESEND_API_KEY", "test");
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => Response.json({ id: "1" }));
+    vi.stubGlobal("fetch", fetchMock);
+    const t = convexTest(schema, modulesForEmail);
+    await expect(
+      t.mutation(api.groups.create, { name: "Fam", budgetMin: 10, budgetMax: 20, organizerEmail: "nope" }),
+    ).rejects.toThrow(/email/);
+    const org = await t.mutation(api.groups.create, {
+      name: "Fam",
+      budgetMin: 10,
+      budgetMax: 20,
+      organizerEmail: " Me@Example.com ",
+    });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("https://api.resend.com/emails");
+    const body = JSON.parse(String(init!.body));
+    expect(body.to).toEqual(["me@example.com"]);
+    expect(body.html).toContain(`/o/${org}`);
+    const view = await t.query(api.groups.organizerView, { organizerToken: org });
+    expect(view!.group.organizerEmail).toBe("me@example.com");
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+    vi.useRealTimers();
+  });
+
+  test("lost link: emails every group for that address, limited, and silent for unknown ones", async () => {
+    vi.useFakeTimers();
+    vi.stubEnv("RESEND_API_KEY", "test");
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => Response.json({ id: "1" }));
+    vi.stubGlobal("fetch", fetchMock);
+    const t = convexTest(schema, modulesForEmail);
+    const a = await t.mutation(api.groups.create, { name: "A", budgetMin: 1, budgetMax: 2, organizerEmail: "me@example.com" });
+    const b = await t.mutation(api.groups.create, { name: "B", budgetMin: 1, budgetMax: 2, organizerEmail: "me@example.com" });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    fetchMock.mockClear();
+
+    await t.mutation(api.groups.recoverLink, { email: "ME@example.com" });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const html = JSON.parse(String(fetchMock.mock.calls[0][1]!.body)).html as string;
+    expect(html).toContain(`/o/${a}`);
+    expect(html).toContain(`/o/${b}`);
+
+    // Asking again right away doesn't send another email.
+    fetchMock.mockClear();
+    await t.mutation(api.groups.recoverLink, { email: "me@example.com" });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    // Unknown address: same answer, no email.
+    await t.mutation(api.groups.recoverLink, { email: "stranger@example.com" });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(fetchMock).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+    vi.useRealTimers();
+  });
+
+  test("an older group without an email can add one", async () => {
+    vi.useFakeTimers();
+    const t = convexTest(schema, modulesForEmail);
+    const token = "old-group-token";
+    await t.run((ctx) =>
+      ctx.db.insert("groups", { name: "Old", budgetMin: 1, budgetMax: 2, organizerToken: token, status: "collecting" }),
+    );
+    expect((await t.query(api.groups.organizerView, { organizerToken: token }))!.group.organizerEmail).toBeNull();
+    await t.mutation(api.groups.setOrganizerEmail, { organizerToken: token, email: "late@example.com" });
+    expect((await t.query(api.groups.organizerView, { organizerToken: token }))!.group.organizerEmail).toBe(
+      "late@example.com",
+    );
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    vi.useRealTimers();
   });
 });

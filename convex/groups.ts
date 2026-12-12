@@ -3,6 +3,9 @@ import { mutation, query, type QueryCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { newToken } from "./lib/tokens";
 import { drawNames as draw } from "./lib/match";
+import { normalizeEmail } from "./lib/organizerEmails";
+
+const RECOVERY_COOLDOWN_MS = 2 * 60 * 1000;
 
 const MAX_MEMBERS = 40;
 
@@ -21,22 +24,60 @@ export const create = mutation({
     budgetMin: v.number(),
     budgetMax: v.number(),
     exchangeDate: v.optional(v.string()),
+    organizerEmail: v.string(),
   },
   handler: async (ctx, args) => {
     const name = args.name.trim().slice(0, 80);
     if (!name) throw new ConvexError("Give your group a name.");
+    const organizerEmail = normalizeEmail(args.organizerEmail);
+    if (!organizerEmail) throw new ConvexError("Enter your email address, so we can send you your organizer link.");
     if (args.budgetMin < 0 || args.budgetMax < args.budgetMin || args.budgetMax > 10000)
       throw new ConvexError("Check the price range.");
     const organizerToken = newToken();
-    await ctx.db.insert("groups", {
+    const groupId = await ctx.db.insert("groups", {
       name,
       budgetMin: Math.round(args.budgetMin),
       budgetMax: Math.round(args.budgetMax),
       exchangeDate: args.exchangeDate?.slice(0, 40) || undefined,
       organizerToken,
+      organizerEmail,
       status: "collecting",
     });
+    await ctx.scheduler.runAfter(0, internal.email.sendOrganizerLink, { groupId });
     return organizerToken;
+  },
+});
+
+/** For groups made before emails were required: add one and send the link to it. */
+export const setOrganizerEmail = mutation({
+  args: { organizerToken: v.string(), email: v.string() },
+  handler: async (ctx, { organizerToken, email }) => {
+    const group = await groupByOrganizer(ctx, organizerToken);
+    const organizerEmail = normalizeEmail(email);
+    if (!organizerEmail) throw new ConvexError("That doesn't look like an email address.");
+    if (group.demo) throw new ConvexError("The demo doesn't send emails.");
+    await ctx.db.patch(group._id, { organizerEmail });
+    await ctx.scheduler.runAfter(0, internal.email.sendOrganizerLink, { groupId: group._id });
+  },
+});
+
+/**
+ * "Lost your organizer link?" Always answers the same way, so it can't be used
+ * to find out who has groups. One email per address every couple of minutes.
+ */
+export const recoverLink = mutation({
+  args: { email: v.string() },
+  handler: async (ctx, args) => {
+    const email = normalizeEmail(args.email);
+    if (!email) throw new ConvexError("That doesn't look like an email address.");
+    const last = await ctx.db
+      .query("linkRequests")
+      .withIndex("by_email", (q) => q.eq("email", email))
+      .order("desc")
+      .first();
+    if (last && Date.now() - last._creationTime < RECOVERY_COOLDOWN_MS) return;
+    await ctx.db.insert("linkRequests", { email });
+    await ctx.scheduler.runAfter(0, internal.email.sendRecovery, { email });
   },
 });
 
@@ -61,6 +102,7 @@ export const organizerView = query({
         exchangeDate: group.exchangeDate,
         status: group.status,
         demo: group.demo ?? false,
+        organizerEmail: group.organizerEmail ?? null,
       },
       members: members.map((m) => ({
         _id: m._id,

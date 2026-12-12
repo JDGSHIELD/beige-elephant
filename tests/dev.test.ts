@@ -8,7 +8,7 @@ const modules = import.meta.glob("../convex/**/*.ts");
 
 test("fillSampleProfiles keeps real summaries, fills the rest, tops up the group", async () => {
   const t = convexTest(schema, modules);
-  const org = await t.mutation(api.groups.create, { name: "Family", budgetMin: 25, budgetMax: 50 });
+  const org = await t.mutation(api.groups.create, { name: "Family", budgetMin: 25, budgetMax: 50, organizerEmail: "org@example.com" });
   await t.mutation(api.groups.addMember, { organizerToken: org, name: "New Stinky" });
   await t.mutation(api.groups.addMember, { organizerToken: org, name: "Pat" });
   const before = (await t.query(api.groups.organizerView, { organizerToken: org }))!;

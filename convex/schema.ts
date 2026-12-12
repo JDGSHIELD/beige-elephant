@@ -16,10 +16,18 @@ export default defineSchema({
     budgetMax: v.number(),
     exchangeDate: v.optional(v.string()),
     organizerToken: v.string(),
+    // Where the organizer link is sent, and how a lost link is recovered.
+    // Required for new groups; optional so older groups and demos still load.
+    organizerEmail: v.optional(v.string()),
     status: v.union(v.literal("collecting"), v.literal("drawn")),
     // One-tap demo group: sample people, skip-interview button, email preview.
     demo: v.optional(v.boolean()),
-  }).index("by_organizerToken", ["organizerToken"]),
+  })
+    .index("by_organizerToken", ["organizerToken"])
+    .index("by_organizerEmail", ["organizerEmail"]),
+
+  // "Lost your link?" requests, to limit how often one address can be emailed.
+  linkRequests: defineTable({ email: v.string() }).index("by_email", ["email"]),
 
   members: defineTable({
     groupId: v.id("groups"),
