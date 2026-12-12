@@ -13,7 +13,7 @@ afterEach(() => {
 
 async function setup() {
   const t = convexTest(schema, modules);
-  const org = await t.mutation(api.groups.create, { name: "G", budgetMin: 10, budgetMax: 20 });
+  const org = await t.mutation(api.groups.create, { name: "G", budgetMin: 10, budgetMax: 20, organizerEmail: "org@example.com" });
   await t.mutation(api.groups.addMember, { organizerToken: org, name: "Ann" });
   const token = (await t.query(api.groups.organizerView, { organizerToken: org }))!.members[0].token;
   return { t, token };

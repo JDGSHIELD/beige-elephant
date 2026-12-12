@@ -16,6 +16,7 @@ export default function Home() {
   const [min, setMin] = useState("25");
   const [max, setMax] = useState("50");
   const [date, setDate] = useState("");
+  const [email, setEmail] = useState("");
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -25,6 +26,7 @@ export default function Home() {
         budgetMin: Number(min) || 0,
         budgetMax: Number(max) || 0,
         exchangeDate: date || undefined,
+        organizerEmail: email,
       });
       router.push(`/o/${token}`);
     });
@@ -74,12 +76,29 @@ export default function Home() {
           <Field label="Exchange date (optional)">
             <input className={inputClass} value={date} placeholder="Dec 24" onChange={(e) => setDate(e.target.value)} />
           </Field>
+          <Field label="Your email" hint="We'll send you your organizer link, so you can always get back to your group.">
+            <input
+              className={inputClass}
+              type="email"
+              inputMode="email"
+              autoComplete="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
+            />
+          </Field>
           <ErrorNote error={error} />
           <Button type="submit" disabled={busy} className="w-full">
             {busy ? "Creating…" : "Create group"}
           </Button>
         </form>
       </Card>
+
+      <p className="text-center text-lg">
+        <a className="text-accent underline underline-offset-4" href="/recover">
+          Lost your organizer link?
+        </a>
+      </p>
 
       <p className="text-center text-base text-muted">
         Open source on{" "}

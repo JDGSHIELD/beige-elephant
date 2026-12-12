@@ -94,11 +94,12 @@ export default function OrganizerPage() {
           <p className="text-base text-muted">In a real group you&apos;d never open other people&apos;s pages.</p>
         </Card>
       ) : (
-      <Card className="border-accent/40 bg-amber-50">
+      <Card className="space-y-3 border-accent/40 bg-amber-50">
         <p className="text-lg">
           <strong>Bookmark this page.</strong> It&apos;s your organizer link. It shows who&apos;s finished — not anyone&apos;s
           answers. Each person&apos;s link is private to them, so don&apos;t open other people&apos;s.
         </p>
+        <OrganizerEmail token={token} email={group.organizerEmail} />
       </Card>
       )}
 
@@ -248,5 +249,64 @@ export default function OrganizerPage() {
         )}
       </Card>
     </div>
+  );
+}
+
+/** Shows where the organizer link was emailed, or asks for an address on older groups. */
+function OrganizerEmail({ token, email }: { token: string; email: string | null }) {
+  const save = useMutation(api.groups.setOrganizerEmail);
+  const { busy, error, run } = useAction();
+  const [value, setValue] = useState("");
+  const [editing, setEditing] = useState(false);
+
+  if (email && !editing) {
+    return (
+      <p className="text-base text-muted">
+        We emailed this link to <strong className="text-ink">{email}</strong>. Lost it? Use &ldquo;Lost your organizer
+        link?&rdquo; on the home page.{" "}
+        <button type="button" className="text-accent underline underline-offset-4" onClick={() => setEditing(true)}>
+          Change email
+        </button>
+      </p>
+    );
+  }
+  return (
+    <form
+      className="space-y-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        run(async () => {
+          await save({ organizerToken: token, email: value });
+          setEditing(false);
+          setValue("");
+        });
+      }}
+    >
+      <Field
+        label="Your email"
+        hint={email ? undefined : "Add it so we can email you this link, and send it again if you lose it."}
+      >
+        <input
+          className={inputClass}
+          type="email"
+          inputMode="email"
+          autoComplete="email"
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          required
+        />
+      </Field>
+      <ErrorNote error={error} />
+      <div className="flex gap-3">
+        <Button type="submit" disabled={busy}>
+          {busy ? "Saving…" : "Email me this link"}
+        </Button>
+        {email && (
+          <Button type="button" variant="plain" onClick={() => setEditing(false)}>
+            Cancel
+          </Button>
+        )}
+      </div>
+    </form>
   );
 }

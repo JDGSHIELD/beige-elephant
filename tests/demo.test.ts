@@ -38,7 +38,7 @@ test("demo: start → skip chat → draw → gifts → email", async () => {
 
 test("skip-chat is refused outside demo groups", async () => {
   const t = convexTest(schema, modules);
-  const org = await t.mutation(api.groups.create, { name: "Real", budgetMin: 10, budgetMax: 20 });
+  const org = await t.mutation(api.groups.create, { name: "Real", budgetMin: 10, budgetMax: 20, organizerEmail: "org@example.com" });
   await t.mutation(api.groups.addMember, { organizerToken: org, name: "A" });
   const v = (await t.query(api.groups.organizerView, { organizerToken: org }))!;
   await expect(t.mutation(api.demo.useSampleProfile, { token: v.members[0].token })).rejects.toThrow();
