@@ -12,7 +12,7 @@ const DEFAULT_VOICE = "EXAVITQu4vr4xnSDxMaL"; // "Sarah": warm, calm, clear
 const MAX_AUDIO_BYTES = 6 * 1024 * 1024; // ~3+ minutes of compressed speech
 
 function key() {
-  return process.env.ELEVENLABS_API_KEY ?? null;
+  return process.env.ELEVENLABS_API_KEY?.trim() || null;
 }
 
 function cleanForSpeech(text: string) {
@@ -34,7 +34,7 @@ export const prepare = internalAction({
       headers: { "xi-api-key": apiKey, "Content-Type": "application/json", Accept: "audio/mpeg" },
       body: JSON.stringify({
         text: cleanForSpeech(msg.text),
-        model_id: process.env.ELEVENLABS_TTS_MODEL ?? "eleven_multilingual_v2",
+        model_id: process.env.ELEVENLABS_TTS_MODEL ?? "eleven_flash_v2_5",
         voice_settings: { stability: 0.6, similarity_boost: 0.75, speed: 0.95 },
       }),
     });
@@ -75,5 +75,61 @@ export const transcribe = action({
     }
     const data = (await res.json()) as { text?: string };
     return (data.text ?? "").trim();
+  },
+});
+
+/**
+ * Health check for the ElevenLabs setup, shown at /voice-check.
+ * Speaks one short sentence, then transcribes that audio back.
+ * Returns ElevenLabs' own error text (never the key) so problems are easy to spot.
+ */
+export const diagnose = action({
+  args: {},
+  handler: async () => {
+    const apiKey = key();
+    const result: {
+      keySet: boolean;
+      keyHint: string | null;
+      voiceId: string;
+      tts: { ok: boolean; status: number; detail: string } | null;
+      stt: { ok: boolean; status: number; detail: string } | null;
+    } = {
+      keySet: !!apiKey,
+      // Shows only the length and whether it has stray spaces, never the key itself.
+      keyHint: apiKey
+        ? `${apiKey.length} characters${apiKey !== apiKey.trim() ? ", HAS LEADING/TRAILING SPACES" : ""}`
+        : null,
+      voiceId: process.env.ELEVENLABS_VOICE_ID ?? DEFAULT_VOICE,
+      tts: null,
+      stt: null,
+    };
+    if (!apiKey) return result;
+
+    const tts = await fetch(`${API}/text-to-speech/${result.voiceId}?output_format=mp3_44100_64`, {
+      method: "POST",
+      headers: { "xi-api-key": apiKey.trim(), "Content-Type": "application/json", Accept: "audio/mpeg" },
+      body: JSON.stringify({
+        text: "Hello, this is a voice check.",
+        model_id: process.env.ELEVENLABS_TTS_MODEL ?? "eleven_flash_v2_5",
+      }),
+    });
+    if (!tts.ok) {
+      result.tts = { ok: false, status: tts.status, detail: (await tts.text()).slice(0, 600) };
+      return result;
+    }
+    const audio = await tts.arrayBuffer();
+    result.tts = { ok: true, status: tts.status, detail: `${audio.byteLength} bytes of audio` };
+
+    const form = new FormData();
+    form.append("model_id", process.env.ELEVENLABS_STT_MODEL ?? "scribe_v2");
+    form.append("file", new Blob([audio], { type: "audio/mpeg" }), "check.mp3");
+    const stt = await fetch(`${API}/speech-to-text`, {
+      method: "POST",
+      headers: { "xi-api-key": apiKey.trim() },
+      body: form,
+    });
+    const body = (await stt.text()).slice(0, 600);
+    result.stt = { ok: stt.ok, status: stt.status, detail: body };
+    return result;
   },
 });
