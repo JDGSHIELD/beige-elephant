@@ -22,7 +22,7 @@ Built to be senior-friendly: big type, one thing per screen, and typing or phone
 1. **Convex:** sign in at [dashboard.convex.dev](https://dashboard.convex.dev) with GitHub and create a project.
    - Go to *Settings → Environment Variables* and add `ANTHROPIC_API_KEY` (from [console.anthropic.com](https://console.anthropic.com)).
    - Optional: `ANTHROPIC_MODEL` (default `claude-sonnet-5-5`).
-   - For the AI voice and voice answers: `ELEVENLABS_API_KEY` (from elevenlabs.io). Optional: `ELEVENLABS_VOICE_ID` (pick a voice in their Voice Library). Without the key, the app falls back to the browser's built-in voice and typing.
+   - For the AI voice and voice answers: `ELEVENLABS_API_KEY` (from elevenlabs.io). Optional: `ELEVENLABS_VOICE_ID` (pick a voice in their Voice Library). Without the key, or if ElevenLabs runs out of credits, the app falls back for free: Holly uses the browser's built-in voice, and Talk switches to the browser's own speech recognition (or asks people to type where the browser can't).
    - Go to *Settings → URL & Deploy Key* and create a **Production deploy key**.
 2. **Vercel:** import this GitHub repo.
    - Build command: `npx convex deploy --cmd 'npm run build'`

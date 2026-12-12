@@ -54,3 +54,35 @@ test("transcribe returns the spoken words", async () => {
     t.action(api.voice.transcribe, { token: "bad", audio: new ArrayBuffer(5000), mimeType: "audio/mp4" }),
   ).rejects.toThrow();
 });
+
+test("out of ElevenLabs credits: transcribe says voice is unavailable", async () => {
+  vi.stubEnv("ELEVENLABS_API_KEY", "test");
+  const quota = { detail: { code: "quota_exceeded", status: "quota_exceeded" } };
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json(quota, { status: 401 })));
+  const { t, token } = await setup();
+  await t.mutation(api.members.startInterview, { token });
+  const err = await t
+    .action(api.voice.transcribe, { token, audio: new ArrayBuffer(5000), mimeType: "audio/mp4" })
+    .catch((e) => e);
+  expect(err.data).toMatchObject({ code: "voice_unavailable" });
+});
+
+test("no key: transcribe says voice is unavailable", async () => {
+  const { t, token } = await setup();
+  await t.mutation(api.members.startInterview, { token });
+  const err = await t
+    .action(api.voice.transcribe, { token, audio: new ArrayBuffer(5000), mimeType: "audio/mp4" })
+    .catch((e) => e);
+  expect(err.data).toMatchObject({ code: "voice_unavailable" });
+});
+
+test("bad audio is not treated as an outage", async () => {
+  vi.stubEnv("ELEVENLABS_API_KEY", "test");
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ detail: "bad file" }, { status: 400 })));
+  const { t, token } = await setup();
+  await t.mutation(api.members.startInterview, { token });
+  const err = await t
+    .action(api.voice.transcribe, { token, audio: new ArrayBuffer(5000), mimeType: "audio/mp4" })
+    .catch((e) => e);
+  expect(err.data).toMatch(/Couldn't hear that clearly/);
+});
