@@ -85,7 +85,7 @@ function Interview({ view, token }: { view: View; token: string }) {
   const retry = useMutation(api.members.retryReply);
   const { busy, error, run } = useAction();
   const [text, setText] = useState("");
-  const mic = useDictation(token, text, setText);
+  const mic = useDictation(token, text, setText, view.aiVoice);
   const bottom = useRef<HTMLDivElement>(null);
   const locked = view.hostTyping || view.hostError;
 

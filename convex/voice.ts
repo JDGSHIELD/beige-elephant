@@ -11,6 +11,14 @@ const API = "https://api.elevenlabs.io/v1";
 const DEFAULT_VOICE = "EXAVITQu4vr4xnSDxMaL"; // "Sarah": warm, calm, clear
 const MAX_AUDIO_BYTES = 6 * 1024 * 1024; // ~3+ minutes of compressed speech
 
+// Sent to the page when ElevenLabs can't be used at all (no key, out of credits,
+// bad key, rate-limited, or down). The page then switches to the browser's own
+// free speech recognition, or asks the person to type.
+export const VOICE_UNAVAILABLE = "voice_unavailable";
+function unavailable(): never {
+  throw new ConvexError({ code: VOICE_UNAVAILABLE, message: "Voice answers are paused right now. Please type your answer." });
+}
+
 function key() {
   return process.env.ELEVENLABS_API_KEY ?? null;
 }
@@ -56,7 +64,7 @@ export const transcribe = action({
     if (audio.byteLength > MAX_AUDIO_BYTES) throw new ConvexError("That recording is too long. Try a shorter answer.");
     if (audio.byteLength < 1000) return "";
     const apiKey = key();
-    if (!apiKey) throw new ConvexError("Voice answers aren't set up yet. Please type instead.");
+    if (!apiKey) unavailable();
 
     const ext = mimeType.includes("mp4") || mimeType.includes("m4a") ? "m4a" : mimeType.includes("ogg") ? "ogg" : "webm";
     const form = new FormData();
@@ -71,6 +79,10 @@ export const transcribe = action({
     });
     if (!res.ok) {
       console.error("ElevenLabs STT failed", res.status, await res.text());
+      // 401 covers both a bad key and "quota_exceeded"; 402/429/5xx: no credits, too busy, or down.
+      if (res.status === 401 || res.status === 402 || res.status === 403 || res.status === 429 || res.status >= 500) {
+        unavailable();
+      }
       throw new ConvexError("Couldn't hear that clearly. Please try again or type your answer.");
     }
     const data = (await res.json()) as { text?: string };
